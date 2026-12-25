@@ -202,6 +202,8 @@ Each one is a hole in the container's isolation. Nothing in ordinary use needs t
 
 Key `run_at_boot`, with `run_at_boot_priority`. App only. Starts the container when the phone boots, before the lock screen, through the boot module the app installed. Containers start in the order set under **Settings**, **Auto Boot Priority**; put a gateway container before the containers that route through it.
 
+After `sys.boot_completed=1`, the autoboot script waits briefly and then waits until `/proc/1/mountinfo` stops changing, so Android's late storage mounts allocate their global mount peer-group IDs before any container starts. This avoids sparse peer-group IDs in app mount namespaces without changing container mount propagation. The defaults are a 15-second delay, 10 quiet seconds, and a 120-second timeout; override them in `/data/local/Droidspaces/autoboot.conf` with `boot_delay=`, `mount_settle_seconds=`, and `mount_settle_timeout=` (all in seconds; set the quiet window to `0` to disable the stability check).
+
 ## Advanced options
 
 ### Environment Variables

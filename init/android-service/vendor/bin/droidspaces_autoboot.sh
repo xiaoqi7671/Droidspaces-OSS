@@ -37,6 +37,8 @@ strip_colors() {
 # its own or is sourced. The counters are globals for service.sh's summary.
 autoboot() {
 log "Droidspaces autoboot started"
+AUTOBOOT_CONF="${DROIDSPACE_DIR}/autoboot.conf"
+SETTLE_MARKER="${DROIDSPACE_DIR}/.autoboot_settled"
 
 if [ ! -x "${DROIDSPACE_BINARY}" ]; then
     log "ERROR: Binary not found or not executable at ${DROIDSPACE_BINARY}, aborting"
@@ -49,10 +51,6 @@ fi
 # or invalid priorities sort last (best-effort), then alphabetically. A gateway
 # client boots whether or not its gateway is up: the gateway wires every client
 # it finds when it comes up itself. A single failure never blocks the rest.
-log "Scanning for containers with run_at_boot=1..."
-success=0
-failed=0
-
 TAB=$($BB printf '\t')
 BOOT_TABLE="${DROIDSPACE_DIR}/.autoboot_table"
 SORTED_FILE="${DROIDSPACE_DIR}/.autoboot_sorted"
@@ -62,6 +60,87 @@ SORTED_FILE="${DROIDSPACE_DIR}/.autoboot_sorted"
 get_cfg_val() {
     $BB grep "^$1=" "$2" 2>/dev/null | $BB head -1 | $BB sed 's/^[^=]*=//' | $BB tr -d '\r\n'
 }
+
+# Read a non-negative integer from autoboot.conf, or return the default.
+get_int_val() {
+    local val
+    val=$(get_cfg_val "$1" "${AUTOBOOT_CONF}")
+    case "${val}" in
+        ''|*[!0-9]*) printf '%s' "$2" ;;
+        *) printf '%s' "${val}" ;;
+    esac
+}
+
+mount_fingerprint() {
+    $BB cksum /proc/1/mountinfo 2>/dev/null | $BB cut -d' ' -f1-2
+}
+
+# Wait until Android's init mount table stops changing after boot_completed.
+# Starting containers earlier lets systemd's shared mounts take global peer
+# group IDs while Android's late storage mounts are still being created, which
+# leaves gaps in the app-visible master IDs. Waiting here avoids that without
+# changing container mount propagation.
+wait_for_system_settle() {
+    local boot_delay settle_seconds settle_timeout boot_id last now stable start cur
+    boot_delay=$(get_int_val boot_delay 15)
+    settle_seconds=$(get_int_val mount_settle_seconds 10)
+    settle_timeout=$(get_int_val mount_settle_timeout 120)
+    boot_id=$($BB cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+
+    # A daemon restart later in the same boot does not need the boot-time wait.
+    if [ -n "${boot_id}" ] && [ "$($BB cat "${SETTLE_MARKER}" 2>/dev/null)" = "${boot_id}" ]; then
+        log "Mount table already settled for this boot"
+        return 0
+    fi
+
+    if [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; then
+        log "Waiting for sys.boot_completed=1..."
+        while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
+            sleep 1
+        done
+    fi
+
+    if [ "${boot_delay}" -gt 0 ]; then
+        log "Waiting ${boot_delay}s for Android system services..."
+        sleep "${boot_delay}"
+    fi
+
+    if [ "${settle_seconds}" -gt 0 ]; then
+        log "Waiting for /proc/1/mountinfo to settle (quiet ${settle_seconds}s, timeout ${settle_timeout}s)..."
+        start=$(date +%s)
+        last=$(mount_fingerprint)
+        stable=0
+        while :; do
+            sleep 1
+            cur=$(mount_fingerprint)
+            now=$(date +%s)
+            if [ "${cur}" != "${last}" ]; then
+                last="${cur}"
+                stable=0
+            else
+                stable=$((stable + 1))
+            fi
+            if [ "${stable}" -ge "${settle_seconds}" ]; then
+                log "Mount table settled after $((now - start))s"
+                break
+            fi
+            if [ $((now - start)) -ge "${settle_timeout}" ]; then
+                log "WARN: mount table still changing after ${settle_timeout}s, continuing"
+                break
+            fi
+        done
+    fi
+
+    if [ -n "${boot_id}" ]; then
+        $BB printf '%s\n' "${boot_id}" > "${SETTLE_MARKER}" 2>/dev/null || true
+    fi
+}
+
+wait_for_system_settle
+
+log "Scanning for containers with run_at_boot=1..."
+success=0
+failed=0
 
 # Start one container; returns 0 if it ends up with a live PID
 boot_container() {

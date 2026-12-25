@@ -162,6 +162,8 @@ keywords: droidspaces, settings, features, network, mode, hardware, access, gpu,
 
 键 `run_at_boot`，配合 `run_at_boot_priority`。仅限 App。手机开机时、在锁屏之前，通过 App 安装的启动模块拉起容器。容器按 **设置**、**自启动优先级** 中设定的顺序启动；把网关容器排在使用它做路由的容器之前。
 
+在 `sys.boot_completed=1` 之后，自启动脚本会先等待一小段时间，再等 `/proc/1/mountinfo` 停止变化后才拉起容器，让 Android 后面才创建的存储挂载先拿到全局 mount peer-group 编号。这样不会改变容器的挂载传播，也能避免 app mount namespace 里出现稀疏的 peer-group 编号。默认等待 15 秒、静默窗口 10 秒、超时 120 秒；可在 `/data/local/Droidspaces/autoboot.conf` 里用 `boot_delay=`、`mount_settle_seconds=`、`mount_settle_timeout=` 覆盖（单位均为秒；把静默窗口设为 `0` 可关闭稳定性检查）。
+
 ## 高级选项
 
 ### 环境变量
