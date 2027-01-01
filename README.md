@@ -11,6 +11,9 @@ English | [简体中文](./Documentation/zh-CN/README.md)
 
 Droidspaces runs full Linux distributions as containers on a rooted Android phone or a Linux PC. Each container boots its own init system, whether systemd, OpenRC or any other, on the host's kernel.
 
+> [!WARNING]
+> **AI Assistance Notice:** Parts of this fork's changes were produced with the assistance of AI models in Doubao Work and reviewed by the maintainer before being committed. AI-assisted changes may contain errors or be incompatible with specific devices or OS versions. Review the code, back up your data, and test in a recoverable environment before use. You use this fork at your own risk.
+
 **There is no emulation and no virtual machine**, so programs run at native speed. One static binary of about 450 KB does all of it, and the Android app drives that binary so you never need a terminal to get started.
 
 - **A real Linux system, not a chroot, not PRoot, not a virtual machine.** Ubuntu, Debian, Fedora, Arch, Alpine, NixOS, OpenWrt and more boot with their own init as PID 1. Services, timers, `reboot` from inside the container, all of it works.
